@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Sorghum weed detection</title>
+<style>
+:root { --ink:#1d2a1f; --soft:#5c6b5f; --line:#d9e0d6; --page:#f5f7f2; --card:#fff; --crop:#28a03c; --grass:#c25e00; --broad:#d23232; }
+* { box-sizing:border-box }
+body { margin:0; font:16px/1.5 "Segoe UI",system-ui,sans-serif; color:var(--ink); background:var(--page) }
+main { max-width:1240px; margin:0 auto; padding:28px 20px 48px }
+h1 { font-size:1.7rem; line-height:1.2; margin:0 0 4px }
+p { margin:0 } .soft { color:var(--soft) } small, .small { font-size:.875rem }
+[hidden] { display:none !important }
+#ways { display:flex; flex-wrap:wrap; gap:10px; margin:22px 0 14px }
+#ways button { background:var(--card); color:#1f6b2e } #ways button[aria-pressed=true] { background:#1f6b2e; color:#fff }
+#drop { display:flex; flex-wrap:wrap; align-items:center; gap:12px 18px; margin:0 0 14px; padding:20px; background:var(--card); border:2px dashed #a9b8a9; border-radius:10px }
+#drop.over { border-color:var(--crop); background:#eef8ef }
+button, .button { font:inherit; font-weight:600; padding:9px 16px; border-radius:8px; border:1px solid #1f6b2e; background:#1f6b2e; color:#fff; cursor:pointer }
+button.plain { background:var(--card); color:#1f6b2e }
+button:hover, .button:hover { filter:brightness(1.12) } button.plain:hover { background:#eef8ef; filter:none }
+button:disabled { opacity:.5; cursor:default }
+:focus-visible, #file:focus-visible + .button { outline:3px solid #7ab8ff; outline-offset:2px }
+#file { position:absolute; opacity:0; width:1px; height:1px }
+#examples { display:flex; flex-wrap:wrap; align-items:center; gap:10px }
+#examples button { padding:0; border:2px solid var(--line); background:none; line-height:0; overflow:hidden }
+#examples img { width:108px; height:72px; object-fit:cover }
+#message { margin-top:18px; padding:12px 16px; border-radius:8px; background:#fff; border:1px solid var(--line) }
+#message.bad { background:#fdeeee; border-color:#e5b3b3; color:#8c1c1c }
+.two { display:grid; grid-template-columns:minmax(0,1fr) 370px; gap:22px; margin-top:22px; align-items:start }
+#view { position:relative; line-height:0; border-radius:10px; overflow:hidden; background:#dfe5dc }
+#view img { width:100%; height:auto } #view svg { position:absolute; inset:0; width:100%; height:100% }
+#view text { font-weight:600; fill:#fff } g.dim { opacity:.18 }
+.side { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:18px }
+.counts { display:grid; grid-template-columns:1fr 1fr; gap:12px 16px; margin:0 0 16px; padding-bottom:16px; border-bottom:1px solid var(--line) }
+.counts dt { font-size:.875rem; color:var(--soft) } .counts dd { margin:0; font-size:1.7rem; font-weight:700; line-height:1.15 }
+.counts .sub { font-size:.875rem; font-weight:400; color:var(--soft) }
+label.slider { display:block; font-weight:600 } input[type=range] { width:100%; accent-color:#1f6b2e; margin:6px 0 2px }
+#tablebox { max-height:380px; overflow:auto; margin:14px 0; border:1px solid var(--line); border-radius:8px }
+table { border-collapse:collapse; width:100%; font-size:.9rem } th, td { text-align:left; padding:7px 10px; border-bottom:1px solid var(--line) }
+th { position:sticky; top:0; background:#eef2eb } td:last-child, th:last-child { text-align:right; font-variant-numeric:tabular-nums }
+tbody tr:hover, tbody tr:focus { background:#eef8ef }
+.key { display:inline-block; width:11px; height:11px; border-radius:3px; margin-right:7px }
+.row { display:flex; gap:10px; flex-wrap:wrap; align-items:center }
+#stage { position:relative; line-height:0; border-radius:10px; overflow:hidden; background:#1d2a1f; min-height:120px }
+#stage video, #stage canvas, #playback { display:block; width:100%; height:auto; max-height:72vh; object-fit:contain }
+#playback { border-radius:10px; background:#1d2a1f }
+#timer { position:absolute; top:12px; left:12px; padding:4px 10px; border-radius:6px; background:#b3261e; color:#fff; font-weight:600; line-height:1.4 }
+select { font:inherit; padding:7px 10px; border-radius:8px; border:1px solid #a9b8a9; background:var(--card); max-width:100% }
+#record.on { background:#b3261e; border-color:#b3261e }
+footer { margin-top:28px; padding-top:16px; border-top:1px solid var(--line); color:var(--soft); font-size:.875rem }
+@media (max-width:900px) { .two { grid-template-columns:minmax(0,1fr) } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Sorghum weed detection</h1>
+  <p class="soft">Upload a field photo or use the camera. Every plant found is marked as crop or weed, with its category and confidence.</p>
+
+  <div id="ways" role="group" aria-label="How to check plants">
+    <button type="button" data-mode="upload" aria-pressed="true">Upload a photo</button>
+    <button type="button" data-mode="photo" aria-pressed="false">Take a photo</button>
+    <button type="button" data-mode="video" aria-pressed="false">Record a video</button>
+  </div>
+
+  <div id="drop">
+    <input type="file" id="file" accept="image/jpeg,image/png"><label for="file" class="button">Choose a photo</label>
+    <span class="soft">or drop a JPG or PNG here</span>
+  </div>
+  <div id="examples" hidden><span class="soft small">Or try a test photo:</span></div>
+  <p id="message" role="status" hidden></p>
+
+  <section id="camera" class="two" hidden>
+    <div>
+      <div id="stage"><video id="live" playsinline muted></video><canvas id="marked" hidden></canvas><span id="timer" hidden></span></div>
+      <div class="row" style="margin-top:12px">
+        <button type="button" id="capture">Capture photo</button>
+        <button type="button" id="record">Start recording</button>
+        <button type="button" id="off" class="plain">Turn camera off</button>
+        <label id="cameras" class="small" hidden>Camera <select id="which"></select></label>
+      </div>
+    </div>
+    <div class="side" id="phototip"><p>Hold the camera above the plants, wait until the picture is sharp, then press <b>Capture photo</b>.</p></div>
+    <div class="side" id="livebox">
+      <dl class="counts">
+        <div><dt>Crop plants in view</dt><dd id="livecrop">0</dd></div>
+        <div><dt>Weeds in view</dt><dd id="liveweeds">0</dd><dd class="sub" id="livesplit"></dd></div>
+      </dl>
+      <label class="slider" for="liveconf">Hide plants below <span id="liveconfvalue"></span> confidence</label>
+      <input type="range" id="liveconf" min="0.15" max="0.95" step="0.05" value="0.4">
+      <p class="soft small" id="speed"></p>
+    </div>
+  </section>
+  <p id="again" hidden style="margin-top:14px"><button type="button" class="plain" id="reopen"></button></p>
+
+  <section id="clip" class="two" hidden>
+    <video id="playback" controls playsinline></video>
+    <div class="side">
+      <dl class="counts">
+        <div><dt>Most crop plants at once</dt><dd id="clipcrop"></dd></div>
+        <div><dt>Most weeds at once</dt><dd id="clipweeds"></dd></div>
+      </dl>
+      <p class="soft small" style="margin-bottom:14px">These are not totals, because the same plant appears many times in a video.</p>
+      <button type="button" id="savevideo">Save video</button>
+    </div>
+  </section>
+
+  <section id="result" class="two" hidden>
+    <div>
+      <div id="view"><img id="photo" alt="The checked field photo"><svg id="boxes" aria-hidden="true"></svg></div>
+      <p class="soft small" id="about" style="margin-top:8px"></p>
+    </div>
+    <div class="side">
+      <dl class="counts">
+        <div><dt>Crop plants</dt><dd id="crop"></dd></div>
+        <div><dt>Weeds</dt><dd id="weeds"></dd><dd class="sub" id="split"></dd></div>
+      </dl>
+      <label class="slider" for="conf">Hide plants below <span id="confvalue"></span> confidence</label>
+      <input type="range" id="conf" min="0.15" max="0.95" step="0.05" value="0.4">
+      <label class="small"><input type="checkbox" id="labels" checked> Show labels on the photo</label>
+      <div id="tablebox" tabindex="0" aria-label="List of plants"><table>
+        <thead><tr><th>No.</th><th>Type</th><th>Category</th><th>Confidence</th></tr></thead><tbody id="rows"></tbody>
+      </table></div>
+      <div class="row"><button id="savephoto">Save marked photo</button><button id="savetable" class="plain">Save table</button></div>
+    </div>
+  </section>
+
+  <footer>
+    <p>Model: <span id="model"></span></p>
+    <p>Trained only on sorghum seedling photos from one farm, so results on other crops or fields may be poor. Confidence is how sure the model is, not the chance that it is right.</p>
+    <p>Test photos: SorghumWeedDataset_Segmentation (Michael and Thenmozhi, 2023), CC BY 4.0, resized.</p>
+  </footer>
+</main>
+<script>
+const $ = id => document.getElementById(id), NS = 'http://www.w3.org/2000/svg';
+const COLOUR = {Sorghum:'#28a03c', Grass:'#c25e00', Broadleaf:'#d23232'};
+const GONE = 'The app is not responding. Check that it is still running, then try again.';
+let data = null, name = '', url = '', latest = 0;
+
+const above = plants => plants.filter(p => p.confidence >= +$('conf').value - 1e-9), shown = () => above(data.plants);
+const tally = (plants, ...names) => plants.filter(p => names.includes(p.category)).length;
+const text = p => `${p.type} - ${p.category} ${p.confidence.toFixed(2)}`;
+function say(t, bad) { $('message').hidden = !t; $('message').textContent = t || ''; $('message').className = bad ? 'bad' : ''; }
+
+async function check(file, label) {
+  const mine = ++latest;                                  // ignore an older answer that arrives late
+  $('result').hidden = true;
+  say('Checking the photo…');
+  try {
+    const form = new FormData(); form.append('photo', file);
+    const reply = await fetch('/detect', {method:'POST', body:form});
+    const answer = await reply.json();
+    if (mine !== latest) return;
+    if (!reply.ok) throw new Error(answer.error);
+    if (url) URL.revokeObjectURL(url);
+    url = URL.createObjectURL(file); name = label; data = answer;
+    $('photo').src = url; await $('photo').decode();
+    if (mine !== latest) return;
+    say(''); $('result').hidden = false; show();
+    $('about').textContent = `${label} · ${data.width} × ${data.height} pixels · checked in ${data.seconds} s`;
+    $('result').scrollIntoView({behavior:'smooth', block:'nearest'});
+  } catch (e) {
+    if (mine === latest) say(e instanceof TypeError ? GONE : e.message || 'This photo could not be checked.', true);
+  }
+}
+
+function el(tag, attrs, parent) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent.append(e); return e; }
+
+// Put each label above its box or, where that would cover another label, in the nearest free place around the box.
+function place(items, W, H, gap) {
+  const used = [];
+  return items.map(({box:[x1,y1,x2,y2], w, h}) => {
+    const spots = [[x1,y1-h],[x2-w,y1-h],[x1,y2],[x2-w,y2],[x2+gap,y1],[x1-w-gap,y1],[x1,y1-2*h-gap],[x1,y2+h+gap],[x2+gap,y2-h],[x1-w-gap,y2-h]]
+      .map(([x,y]) => [Math.max(0, Math.min(x, W-w)), Math.max(0, Math.min(y, H-h))]);
+    const covered = ([x,y]) => used.reduce((s,[a,b,c,d]) => s + Math.max(0, Math.min(x+w,a+c)-Math.max(x,a)) * Math.max(0, Math.min(y+h,b+d)-Math.max(y,b)), 0);
+    let best = spots[0], least = Infinity;
+    for (const spot of spots) { const c = covered(spot); if (c < least) { best = spot; least = c; } if (!c) break; }
+    used.push([...best, w, h]); return best;
+  });
+}
+
+function counts(plants, crop, weeds, split) {
+  $(crop).textContent = tally(plants, 'Sorghum'); $(weeds).textContent = tally(plants, 'Grass', 'Broadleaf');
+  $(split).textContent = `${tally(plants, 'Grass')} grass, ${tally(plants, 'Broadleaf')} broadleaf`;
+}
+
+// Draw the boxes into a canvas that shows the photo at k times its size.
+function mark(g, plants, k, labels) {
+  const {width:W, height:H} = g.canvas, s = Math.max(1, W / 1100);
+  g.lineWidth = 2.5 * s; g.font = `600 ${12 * s}px "Segoe UI",sans-serif`;
+  for (const p of plants) { const [x1,y1,x2,y2] = p.box.map(v => v * k); g.strokeStyle = COLOUR[p.category]; g.strokeRect(x1, y1, x2 - x1, y2 - y1); }
+  if (!labels) return;
+  const size = plants.map(p => ({box:p.box.map(v => v * k), w:g.measureText(text(p)).width + 8*s, h:17*s}));
+  place(size, W, H, 2*s).forEach(([x, y], i) => {
+    g.fillStyle = COLOUR[plants[i].category]; g.fillRect(x, y, size[i].w, size[i].h);
+    g.fillStyle = '#fff'; g.fillText(text(plants[i]), x + 4*s, y + 12.5*s);
+  });
+}
+
+function show() {
+  if (!data || !$('photo').clientWidth) return;            // drawn as soon as the photo has a size on screen
+  const plants = shown(), svg = $('boxes'), px = data.width / $('photo').clientWidth;      // photo pixels per screen pixel
+  $('confvalue').textContent = (+$('conf').value).toFixed(2);
+  counts(plants, 'crop', 'weeds', 'split');
+  svg.setAttribute('viewBox', `0 0 ${data.width} ${data.height}`); svg.replaceChildren(); $('rows').replaceChildren();
+  const groups = plants.map(p => { const g = el('g', {}, svg), [x1,y1,x2,y2] = p.box;
+    el('rect', {x:x1, y:y1, width:x2-x1, height:y2-y1, fill:'none', stroke:COLOUR[p.category], 'stroke-width':2.5*px}, g); return g; });
+  if ($('labels').checked) {
+    const texts = plants.map((p, i) => { const t = el('text', {'font-size':12*px}, groups[i]); t.textContent = text(p); return t; });
+    const size = plants.map((p, i) => ({box:p.box, w:texts[i].getComputedTextLength() + 8*px, h:17*px}));
+    place(size, data.width, data.height, 2*px).forEach(([x, y], i) => {
+      texts[i].setAttribute('x', x + 4*px); texts[i].setAttribute('y', y + 12.5*px);
+      texts[i].before(el('rect', {x, y, width:size[i].w, height:size[i].h, fill:COLOUR[plants[i].category]}, groups[i]));
+    });
+  }
+  plants.forEach((p, i) => {
+    const r = $('rows').insertRow(); r.tabIndex = 0;
+    [i + 1, p.type, p.category, p.confidence.toFixed(2)].forEach((v, k) => { const c = r.insertCell();
+      if (k === 2) { const s = document.createElement('span'); s.className = 'key'; s.style.background = COLOUR[p.category]; c.append(s); } c.append(v); });
+    const focus = on => groups.forEach((g, j) => g.classList.toggle('dim', on && j !== i));
+    r.onmouseenter = r.onfocus = () => focus(true); r.onmouseleave = r.onblur = () => focus(false);
+  });
+  if (!plants.length) { const c = $('rows').insertRow().insertCell(); c.colSpan = 4; c.style.textAlign = 'left';
+    c.textContent = data.plants.length ? 'No plants at this confidence. Move the slider left to see more.' : 'No plants found in this photo.'; }
+  $('savetable').disabled = !plants.length;
+}
+
+function save(blob, file) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
+const stem = () => name.replace(/\.[^.]*$/, '');
+
+$('savephoto').onclick = () => {
+  const c = document.createElement('canvas'), k = Math.min(1, 2400 / Math.max(data.width, data.height)), g = c.getContext('2d');
+  c.width = Math.round(data.width * k); c.height = Math.round(data.height * k);
+  g.drawImage($('photo'), 0, 0, c.width, c.height);
+  mark(g, shown(), k, $('labels').checked);
+  c.toBlob(b => save(b, stem() + '_marked.jpg'), 'image/jpeg', .92);
+};
+$('savetable').onclick = () => {
+  const lines = shown().map((p, i) => [`"${name.replace(/"/g, '""')}"`, i + 1, p.type, p.category, p.confidence, ...p.box].join(','));
+  save(new Blob(['photo,plant,type,category,confidence,x1,y1,x2,y2\n' + lines.join('\n') + '\n'], {type:'text/csv'}), stem() + '_plants.csv');
+};
+$('labels').onchange = show; new ResizeObserver(show).observe($('photo'));
+
+// ---- Camera. "session" changes whenever the camera starts or stops, so anything still running for an older session ends itself.
+const LONGEST = 300;                                      // seconds of video
+let mode = 'upload', stream = null, session = 0, recorder = null, clip = null, clipurl = '';
+const stamp = () => { const d = new Date(), t = n => String(n).padStart(2, '0'); return `camera_${d.getFullYear()}-${t(d.getMonth() + 1)}-${t(d.getDate())}_${t(d.getHours())}-${t(d.getMinutes())}-${t(d.getSeconds())}`; };
+const time = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
+function choose(next) {
+  if (recorder) return;                                    // the options are switched off while recording
+  mode = next; latest++; say(''); stopCamera();
+  document.querySelectorAll('#ways button').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === mode));
+  $('drop').hidden = mode !== 'upload'; $('examples').hidden = mode !== 'upload' || !$('examples').querySelector('button');
+  $('result').hidden = $('clip').hidden = $('again').hidden = true; $('playback').pause();
+  if (mode !== 'upload') startCamera();
+}
+
+function stopCamera() {
+  session++;
+  if (recorder) recorder.stop();                           // what was recorded so far is kept and shown
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  stream = null; $('live').srcObject = null; $('camera').hidden = true;
+  $('reopen').textContent = mode === 'photo' ? 'Take another photo' : 'Record another video'; $('again').hidden = mode === 'upload';
+}
+
+async function startCamera(id) {
+  stopCamera();
+  const mine = session, video = mode === 'video';
+  latest++; $('result').hidden = $('clip').hidden = $('again').hidden = true; $('playback').pause(); say('Starting the camera. If the browser asks, allow it to use the camera.');
+  try {
+    if (!navigator.mediaDevices) throw new DOMException('', 'SecurityError');
+    const got = await navigator.mediaDevices.getUserMedia({audio:false, video:{width:{ideal:video ? 1280 : 1920}, height:{ideal:video ? 720 : 1080},
+      ...(id ? {deviceId:{exact:id}} : {facingMode:{ideal:'environment'}})}});
+    if (mine !== session) return got.getTracks().forEach(t => t.stop());
+    stream = got; $('live').srcObject = got; await $('live').play();
+    if (mine !== session) return;
+    got.getVideoTracks()[0].onended = () => { if (mine === session) { stopCamera(); say('The camera was disconnected or switched off.', true); } };
+    const all = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput'), now = got.getVideoTracks()[0].getSettings().deviceId;
+    if (mine !== session) return;
+    $('which').replaceChildren(...all.map((d, i) => new Option(d.label || `Camera ${i + 1}`, d.deviceId, false, d.deviceId === now))); $('cameras').hidden = all.length < 2;
+    $('capture').hidden = $('phototip').hidden = video; $('record').hidden = $('livebox').hidden = !video;
+    $('live').hidden = false; $('marked').hidden = true; $('record').disabled = true; $('speed').textContent = '';
+    say(''); $('camera').hidden = false;
+    if (video) watch(mine);
+  } catch (e) {
+    if (mine !== session) return;
+    stopCamera(); $('reopen').textContent = 'Try the camera again';
+    say({NotAllowedError:'The browser is not allowed to use the camera. Allow it with the camera or lock icon next to the address, and check Windows Settings > Privacy & security > Camera.',
+      NotFoundError:'No camera was found on this device.', OverconstrainedError:'This camera is no longer available.',
+      NotReadableError:'The camera could not be started. Another program, such as Teams or Zoom, may be using it.',
+      SecurityError:'Browsers allow the camera only on a secure address. On this laptop, open http://127.0.0.1:8000'}[e.name] || 'The camera could not be started.', true);
+  }
+}
+
+// Check one frame after another. Boxes are drawn on the frame they were found in, so they never trail behind a moving plant.
+async function watch(mine) {
+  const v = $('live'), out = $('marked'), g = out.getContext('2d'), frame = document.createElement('canvas'), f = frame.getContext('2d'), times = [];
+  while (mine === session) {
+    if (!v.videoWidth) { await new Promise(r => setTimeout(r, 50)); continue; }
+    const k = Math.min(1, 1280 / Math.max(v.videoWidth, v.videoHeight)), w = Math.round(v.videoWidth * k / 2) * 2, h = Math.round(v.videoHeight * k / 2) * 2;
+    if (frame.width !== w || frame.height !== h) { frame.width = w; frame.height = h; }
+    f.drawImage(v, 0, 0, w, h);
+    let answer;
+    try {
+      const form = new FormData(); form.append('photo', await new Promise(r => frame.toBlob(r, 'image/jpeg', .92)), 'frame.jpg');
+      const reply = await fetch('/detect', {method:'POST', body:form}); answer = await reply.json();
+      if (!reply.ok) throw new Error(answer.error);
+    } catch (e) { if (mine === session) { stopCamera(); say(e instanceof TypeError ? GONE : e.message, true); } return; }
+    if (mine !== session) return;
+    if (out.width !== w || out.height !== h) { out.width = w; out.height = h; }
+    const plants = above(answer.plants);
+    g.drawImage(frame, 0, 0); mark(g, plants, 1, true); counts(plants, 'livecrop', 'liveweeds', 'livesplit');
+    if (recorder) { recorder.crop = Math.max(recorder.crop, tally(plants, 'Sorghum')); recorder.weeds = Math.max(recorder.weeds, tally(plants, 'Grass', 'Broadleaf')); }
+    if (out.hidden) { out.hidden = false; v.hidden = true; $('record').disabled = false; }
+    times.push(performance.now()); if (times.length > 20) times.shift();
+    if (times.length > 4) $('speed').textContent = `${((times.length - 1) * 1000 / (times.at(-1) - times[0])).toFixed(1)} pictures checked per second`;
+  }
+}
+
+function startRecording() {
+  // MP4 opens in most players; browsers that cannot record it use WebM.
+  const type = ['video/mp4;codecs=avc1.42E01F', 'video/mp4;codecs=avc1.42001F', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t));
+  if (!type) return say('This browser cannot record video. Use a current version of Edge, Chrome or Firefox.', true);
+  const parts = [], film = $('marked').captureStream(15), r = new MediaRecorder(film, {mimeType:type, videoBitsPerSecond:5e6}), began = performance.now(), label = stamp();
+  const clock = setInterval(() => { const s = (performance.now() - began) / 1000; $('timer').textContent = 'Recording ' + time(s); if (s >= LONGEST) stopCamera(); }, 250);
+  const lock = on => { document.querySelectorAll('#ways button').forEach(b => b.disabled = on); $('which').disabled = on; $('timer').hidden = !on;
+    $('record').textContent = on ? 'Stop recording' : 'Start recording'; $('record').classList.toggle('on', on); };
+  r.ondataavailable = e => { if (e.data.size) parts.push(e.data); };
+  r.onstop = () => {
+    clearInterval(clock); film.getTracks().forEach(t => t.stop()); lock(false);
+    if (recorder === r) recorder = null;
+    if (!parts.length) return say('Nothing was recorded. Please try again.', true);
+    clip = {blob:new Blob(parts, {type:type.split(';')[0]}), name:label + (type.includes('mp4') ? '.mp4' : '.webm')};
+    if (clipurl) URL.revokeObjectURL(clipurl);
+    clipurl = $('playback').src = URL.createObjectURL(clip.blob);
+    $('clipcrop').textContent = r.crop; $('clipweeds').textContent = r.weeds; $('clip').hidden = false;
+  };
+  r.crop = r.weeds = 0; recorder = r; $('timer').textContent = 'Recording 0:00'; lock(true); say(''); r.start(1000);
+}
+
+document.querySelectorAll('#ways button').forEach(b => b.onclick = () => choose(b.dataset.mode));
+$('capture').onclick = () => {
+  const v = $('live'), c = document.createElement('canvas'), label = stamp() + '.jpg'; c.width = v.videoWidth; c.height = v.videoHeight;
+  c.getContext('2d').drawImage(v, 0, 0); stopCamera();
+  c.toBlob(b => check(b, label), 'image/jpeg', .95);
+};
+$('record').onclick = () => recorder ? stopCamera() : startRecording();
+$('off').onclick = stopCamera; $('reopen').onclick = () => startCamera(); $('which').onchange = e => startCamera(e.target.value);
+$('savevideo').onclick = () => save(clip.blob, clip.name);
+$('playback').onloadedmetadata = e => { const p = e.target; if (p.duration === Infinity) { p.ontimeupdate = () => { p.ontimeupdate = null; p.currentTime = 0; }; p.currentTime = 1e9; } };   // recorded WebM has no length until it is searched
+$('liveconf').oninput = $('conf').oninput = e => { $('conf').value = $('liveconf').value = e.target.value; $('liveconfvalue').textContent = (+e.target.value).toFixed(2); show(); };
+$('liveconfvalue').textContent = '0.40'; addEventListener('pagehide', stopCamera);
+
+$('file').onchange = e => { if (e.target.files[0]) check(e.target.files[0], e.target.files[0].name); e.target.value = ''; };
+addEventListener('dragover', e => { e.preventDefault(); $('drop').classList.add('over'); });
+addEventListener('dragleave', e => { if (!e.relatedTarget) $('drop').classList.remove('over'); });
+addEventListener('drop', e => { e.preventDefault(); $('drop').classList.remove('over'); const f = e.dataTransfer.files[0]; if (f && !recorder) { if (mode !== 'upload') choose('upload'); check(f, f.name); } });
+
+fetch('/info').then(r => r.json()).then(info => {
+  $('model').textContent = info.model; $('conf').min = $('liveconf').min = info.lowest;
+  info.examples.forEach((n, i) => { const b = document.createElement('button'), img = new Image(); b.type = 'button';
+    img.src = '/examples/' + encodeURIComponent(n); img.alt = `Test photo ${i + 1}`; b.append(img);
+    b.onclick = async () => { try { check(await (await fetch(img.src)).blob(), n); } catch { say(GONE, true); } };
+    $('examples').append(b); });
+  $('examples').hidden = mode !== 'upload' || !info.examples.length;
+});
+</script>
+</body>
+</html>

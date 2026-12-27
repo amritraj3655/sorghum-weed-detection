@@ -1,0 +1,5 @@
+# dataset: download it from Mendeley Data (link in README.md)
+SorghumWeedDataset_Classification/
+__pycache__/
+*.pyc
+.vscode/

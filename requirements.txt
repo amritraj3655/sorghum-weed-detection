@@ -1,0 +1,6 @@
+# for the web app only; training needs the packages listed in README.md
+flask==2.3.3
+gunicorn==27.0.1
+numpy==2.5.4
+onnxruntime==1.32.0
+opencv-python-headless==5.0.0.93

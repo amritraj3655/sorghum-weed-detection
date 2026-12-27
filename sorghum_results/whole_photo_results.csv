@@ -1,0 +1,7 @@
+run,split,Sorghum plants,Sorghum reported,Sorghum correct,Sorghum F1,Grass plants,Grass reported,Grass correct,Grass F1,Broadleaf plants,Broadleaf reported,Broadleaf correct,Broadleaf F1,mean F1
+D1,val,91,78,66,0.7811,16,19,12,0.6857,81,82,72,0.8834,0.7834
+D2,val,91,85,70,0.7955,16,20,13,0.7222,81,76,70,0.8917,0.8031
+D3,val,91,76,64,0.7665,16,17,12,0.7273,81,85,73,0.8795,0.7911
+D1,test,122,86,81,0.7788,23,32,20,0.7273,160,171,143,0.864,0.79
+D2,test,122,104,95,0.8407,23,26,19,0.7755,160,176,148,0.881,0.8324
+D3,test,122,91,82,0.77,23,24,17,0.7234,160,173,148,0.8889,0.7941
