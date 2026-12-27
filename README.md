@@ -6,7 +6,9 @@ Marks every plant in a field photo as **crop** (sorghum) or **weed** (grass or b
 
 ## Web app
 
-Upload a photo, take one with the camera, or record a video with the boxes drawn live.
+**Try it online: [sorghum-weed-detection.onrender.com](https://sorghum-weed-detection.onrender.com)**. It runs on a free server that sleeps when nobody uses it, so the first visit can take up to a minute to open.
+
+Upload a photo, take one with the camera, or record a video with the boxes drawn live. To run it on your own computer:
 
 ```
 pip install -r requirements.txt
